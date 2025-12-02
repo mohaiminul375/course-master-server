@@ -9,8 +9,10 @@ app.use(cors({
 app.use(express.json());
 
 import userRouter from './routers/user.router.js';
+import course from './routers/course.router.js';
 // routers
 app.use('/users', userRouter)
+app.use('/course', course)
 
 
 export { app }

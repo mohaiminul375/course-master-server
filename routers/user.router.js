@@ -1,7 +1,7 @@
 import { Router } from "express";
 const router = Router();
 import { User } from "../models/user.model.js";
-// import authenticateUser from "../middleware/verifyToken.js";
+import authenticateUser from "../middleware/verifyToken.js";
 import bcrypt from 'bcrypt';
 import jwt from "jsonwebtoken";
 import { v4 as uuidv4 } from 'uuid';
@@ -43,7 +43,61 @@ router.post('/register', async (req, res) => {
 // get all users data
 router.get('/', async (req, res) => {
     const result = await User.find();
-    res.send(uuid)
+    res.send(result)
+})
+// login for verifier
+router.post('/login', async (req, res) => {
+    const { email, password } = req.body;
+    if (!email || !password) {
+        return res.status(400).json({ message: 'All fields are required' });
+    }
+    try {
+        // Find user by email or phone_number
+        const user = await User.findOne({
+            email
+        });
+        if (!user) {
+            return res.status(400).json({ message: 'User not found' });
+        }
+        if (user?.status === 'Blocked') {
+            return res.status(403).json({ message: 'Your account is Blocked. Please contact support.' });
+        }
+        // Compare password with the stored hash
+        const isMatch = await bcrypt.compare(password, user.password);
+        if (!isMatch) {
+            return res.status(400).json({ message: 'Invalid credentials' });
+        }
+        // generate token
+        const token = jwt.sign(
+            {
+                name: user.name,
+                email: user.email,
+            },
+            process.env.JWT_SECRET,
+            { expiresIn: '12h' }
+        );
+        res.json({ success: true, token, message: 'Login successful' });
+    } catch (error) {
+        res.status(500).json({ error: 'Internal server error' });
+    }
 })
 
+// get user data after login
+router.get('/user-data', authenticateUser, async (req, res) => {
+
+    try {
+        // Find the user by email (from the decoded JWT)
+        const user = await User.findOne({ email: req.user.email });
+        if (!user) {
+            return res.status(404).json({ message: "User not found" });
+        }
+        // Remove password from the user object
+        const { password, ...userWithoutPass } = user.toObject();
+        console.log(userWithoutPass)
+        res.status(200).json({ user: userWithoutPass });
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: "Error fetching user data" });
+    }
+});
 export default router;
